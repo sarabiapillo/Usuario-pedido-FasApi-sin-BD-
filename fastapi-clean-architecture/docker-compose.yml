@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  # Dashboard de Monitoreo - Puerto 8080
+  dashboard:
+    build: ./gateway
+    container_name: dashboard-microservicios
+    ports:
+      - "8080:8000"
+    environment:
+      - PORT=8000
+      - USERS_SERVICE_URL=http://usuarios-service:8000
+      - ORDERS_SERVICE_URL=http://pedidos-service:8000
+    networks:
+      - microservices-network
+    depends_on:
+      - usuarios-service
+      - pedidos-service
+    volumes:
+      - ./gateway:/app
+    restart: unless-stopped
+
+  # Microservicio de Usuarios - Puerto 8001
+  usuarios-service:
+    build: ./usuarios-service
+    container_name: microservicio-usuarios
+    ports:
+      - "8001:8000"
+    environment:
+      - SERVICE_NAME=usuarios-service
+      - PORT=8000
+      - DATA_FILE_PATH=/app/data/usuarios.json
+      - ENVIRONMENT=development
+      - LOG_LEVEL=info
+    volumes:
+      - ./usuarios-service/data:/app/data
+      - ./usuarios-service:/app
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # Microservicio de Pedidos - Puerto 8002
+  pedidos-service:
+    build: ./pedidos-service
+    container_name: microservicio-pedidos
+    ports:
+      - "8002:8000"
+    environment:
+      - SERVICE_NAME=pedidos-service
+      - PORT=8000
+      - DATA_FILE_PATH=/app/data/pedidos.json
+      - ENVIRONMENT=development
+      - LOG_LEVEL=info
+      - USERS_SERVICE_URL=http://usuarios-service:8000
+    volumes:
+      - ./pedidos-service/data:/app/data
+      - ./pedidos-service:/app
+    networks:
+      - microservices-network
+    depends_on:
+      usuarios-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+networks:
+  microservices-network:
+    driver: bridge
+
+volumes:
+  usuarios_data:
+  pedidos_data:
